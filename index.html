@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>2048</title>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0f0f1a;
+    --surface: #1a1a2e;
+    --border: #2a2a4a;
+    --accent: #e94560;
+    --gold: #f5a623;
+    --text: #eaeaf5;
+    --muted: #6b6b9a;
+    --grid-bg: #16213e;
+    --cell-empty: #1e2a4a;
+    --radius: 14px;
+    --gap: 10px;
+  }
+
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Nunito', sans-serif;
+    overflow: hidden;
+    touch-action: none;
+  }
+
+  .app {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    height: 100dvh;
+    padding: 16px 16px 20px;
+    gap: 14px;
+    max-width: 420px;
+    margin: 0 auto;
+  }
+
+  /* ── HEADER ── */
+  .header {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .logo {
+    font-size: 2.4rem;
+    font-weight: 900;
+    background: linear-gradient(135deg, #f5a623, #e94560);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    letter-spacing: -1px;
+    line-height: 1;
+  }
+
+  .scores {
+    display: flex;
+    gap: 10px;
+  }
+
+  .score-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 6px 16px;
+    text-align: center;
+    min-width: 72px;
+  }
+
+  .score-box .label {
+    font-size: 0.6rem;
+    font-weight: 800;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .score-box .value {
+    font-size: 1.15rem;
+    font-weight: 900;
+    color: var(--text);
+    line-height: 1.2;
+    transition: transform 0.15s;
+  }
+
+  .score-box .value.bump {
+    animation: bump 0.2s ease;
+  }
+
+  @keyframes bump {
+    0%   { transform: scale(1); }
+    50%  { transform: scale(1.35); color: var(--gold); }
+    100% { transform: scale(1); }
+  }
+
+  /* ── BUTTONS ── */
+  .controls {
+    width: 100%;
+    display: flex;
+    gap: 10px;
+  }
+
+  .btn {
+    flex: 1;
+    padding: 11px;
+    border: none;
+    border-radius: 12px;
+    font-family: 'Nunito', sans-serif;
+    font-weight: 800;
+    font-size: 0.85rem;
+    cursor: pointer;
+    letter-spacing: 0.5px;
+    transition: transform 0.1s, opacity 0.1s;
+  }
+
+  .btn:active { transform: scale(0.95); opacity: 0.85; }
+
+  .btn-new {
+    background: linear-gradient(135deg, #e94560, #c73652);
+    color: #fff;
+  }
+
+  .btn-undo {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+
+  /* ── GRID ── */
+  .grid-wrap {
+    width: 100%;
+    aspect-ratio: 1;
+    background: var(--grid-bg);
+    border-radius: 18px;
+    border: 1px solid var(--border);
+    padding: var(--gap);
+    position: relative;
+    flex-shrink: 0;
+  }
+
+  .grid-bg {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: var(--gap);
+    width: 100%;
+    height: 100%;
+  }
+
+  .cell-bg {
+    background: var(--cell-empty);
+    border-radius: 10px;
+  }
+
+  .tiles-layer {
+    position: absolute;
+    inset: var(--gap);
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: var(--gap);
+  }
+
+  /* ── TILE ── */
+  .tile {
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 900;
+    transition: background 0.1s;
+    animation: tile-appear 0.12s ease;
+  }
+
+  @keyframes tile-appear {
+    from { transform: scale(0.5); opacity: 0; }
+    to   { transform: scale(1);   opacity: 1; }
+  }
+
+  .tile.merged {
+    animation: tile-merge 0.18s ease;
+  }
+
+  @keyframes tile-merge {
+    0%   { transform: scale(1); }
+    40%  { transform: scale(1.18); }
+    100% { transform: scale(1); }
+  }
+
+  /* Tile colors */
+  .t0    { background: transparent; }
+  .t2    { background: #2d3561; color: #c8cfff; font-size: clamp(1.1rem,5vw,1.8rem); }
+  .t4    { background: #3d3480; color: #d4c8ff; font-size: clamp(1.1rem,5vw,1.8rem); }
+  .t8    { background: #5c3d8f; color: #e8d4ff; font-size: clamp(1rem,4.5vw,1.6rem); }
+  .t16   { background: #7b2d8b; color: #f5d0ff; font-size: clamp(1rem,4.5vw,1.6rem); }
+  .t32   { background: #a0256e; color: #ffd0f0; font-size: clamp(0.95rem,4vw,1.5rem); }
+  .t64   { background: #c22850; color: #ffd0d8; font-size: clamp(0.95rem,4vw,1.5rem); }
+  .t128  { background: #e04030; color: #fff0d0; font-size: clamp(0.85rem,3.8vw,1.3rem); }
+  .t256  { background: #e06020; color: #fff5d0; font-size: clamp(0.85rem,3.8vw,1.3rem); }
+  .t512  { background: #e08810; color: #fff8d0; font-size: clamp(0.8rem,3.5vw,1.2rem); }
+  .t1024 { background: #d4a000; color: #fffbd0; font-size: clamp(0.7rem,3.2vw,1.05rem); }
+  .t2048 { background: linear-gradient(135deg,#f5a623,#e94560); color: #fff; font-size: clamp(0.7rem,3.2vw,1.05rem); box-shadow: 0 0 30px rgba(245,166,35,0.6); }
+
+  /* ── OVERLAY ── */
+  .overlay {
+    position: absolute;
+    inset: 0;
+    border-radius: 18px;
+    background: rgba(10,10,20,0.88);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s;
+    z-index: 10;
+  }
+
+  .overlay.show { opacity: 1; pointer-events: all; }
+
+  .overlay-title {
+    font-size: 2rem;
+    font-weight: 900;
+    letter-spacing: -0.5px;
+  }
+
+  .overlay-sub {
+    font-size: 0.9rem;
+    color: var(--muted);
+    font-weight: 700;
+  }
+
+  .overlay-btn {
+    margin-top: 6px;
+    padding: 12px 36px;
+    border-radius: 50px;
+    border: none;
+    font-family: 'Nunito', sans-serif;
+    font-weight: 900;
+    font-size: 1rem;
+    cursor: pointer;
+    background: linear-gradient(135deg, #e94560, #c73652);
+    color: #fff;
+    transition: transform 0.1s;
+  }
+
+  .overlay-btn:active { transform: scale(0.95); }
+
+  /* ── ARROWS ── */
+  .arrows {
+    display: grid;
+    grid-template-columns: repeat(3, 56px);
+    grid-template-rows: repeat(2, 56px);
+    gap: 10px;
+    justify-content: center;
+  }
+
+  .arrow-btn {
+    width: 56px;
+    height: 56px;
+    border-radius: 14px;
+    border: none;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-size: 1.4rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.1s, transform 0.1s;
+  }
+
+  .arrow-btn:active {
+    background: var(--accent);
+    transform: scale(0.92);
+  }
+
+  .arrow-btn.up    { grid-column: 2; grid-row: 1; }
+  .arrow-btn.left  { grid-column: 1; grid-row: 2; }
+  .arrow-btn.down  { grid-column: 2; grid-row: 2; }
+  .arrow-btn.right { grid-column: 3; grid-row: 2; }
+
+  /* ── HINT ── */
+  .hint {
+    font-size: 0.72rem;
+    color: var(--muted);
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    opacity: 0.7;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Header -->
+  <div class="header">
+    <div class="logo">2048</div>
+    <div class="scores">
+      <div class="score-box">
+        <div class="label">HISOB</div>
+        <div class="value" id="score">0</div>
+      </div>
+      <div class="score-box">
+        <div class="label">REKORD</div>
+        <div class="value" id="best">0</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Controls -->
+  <div class="controls">
+    <button class="btn btn-new" id="newBtn">🔄 Yangi o'yin</button>
+    <button class="btn btn-undo" id="undoBtn">↩ Orqaga</button>
+  </div>
+
+  <!-- Grid -->
+  <div class="grid-wrap" id="gridWrap">
+    <div class="grid-bg" id="gridBg"></div>
+    <div class="tiles-layer" id="tilesLayer"></div>
+    <div class="overlay" id="overlay">
+      <div class="overlay-title" id="overlayTitle">💀 O'yin tugadi!</div>
+      <div class="overlay-sub" id="overlaySub">Hisob: 0</div>
+      <button class="overlay-btn" id="overlayBtn">Qaytadan o'yna</button>
+    </div>
+  </div>
+
+  <!-- Arrow buttons -->
+  <div class="arrows">
+    <button class="arrow-btn up"    data-dir="up">▲</button>
+    <button class="arrow-btn left"  data-dir="left">◀</button>
+    <button class="arrow-btn down"  data-dir="down">▼</button>
+    <button class="arrow-btn right" data-dir="right">▶</button>
+  </div>
+
+  <div class="hint">↑↓←→ klaviatura yoki swipe bilan ham boshqarish mumkin</div>
+</div>
+
+<script>
+// ─── Telegram WebApp init ───────────────────────────────────────────────────
+const tg = window.Telegram?.WebApp;
+if (tg) { tg.expand(); tg.setHeaderColor('#0f0f1a'); tg.setBackgroundColor('#0f0f1a'); }
+
+// ─── State ──────────────────────────────────────────────────────────────────
+let board, score, best, prevBoard, prevScore, won;
+
+function loadBest() {
+  try { return parseInt(localStorage.getItem('best2048') || '0'); } catch { return 0; }
+}
+function saveBest(v) {
+  try { localStorage.setItem('best2048', v); } catch {}
+}
+
+// ─── Board logic ────────────────────────────────────────────────────────────
+function newGame() {
+  board = Array.from({length:4}, () => Array(4).fill(0));
+  score = 0; won = false;
+  prevBoard = null; prevScore = 0;
+  addTile(); addTile();
+  hideOverlay();
+  render();
+}
+
+function addTile() {
+  const empty = [];
+  for (let r=0;r<4;r++) for (let c=0;c<4;c++) if (!board[r][c]) empty.push([r,c]);
+  if (!empty.length) return;
+  const [r,c] = empty[Math.floor(Math.random()*empty.length)];
+  board[r][c] = Math.random()<0.1 ? 4 : 2;
+}
+
+function compress(row) {
+  const f = row.filter(v=>v);
+  while (f.length<4) f.push(0);
+  return f;
+}
+
+function mergeRow(row) {
+  let s=0;
+  for (let i=0;i<3;i++) {
+    if (row[i] && row[i]===row[i+1]) {
+      row[i]*=2; s+=row[i]; row[i+1]=0;
+    }
+  }
+  return s;
+}
+
+function moveLeft(b) {
+  let s=0, changed=false;
+  const nb = b.map(row => {
+    const c = compress([...row]);
+    s += mergeRow(c);
+    const c2 = compress(c);
+    if (c2.some((v,i)=>v!==row[i])) changed=true;
+    return c2;
+  });
+  return {nb, s, changed};
+}
+
+function rotateCW(b)  { return b[0].map((_,i)=>b.map(r=>r[i]).reverse()); }
+function rotateCCW(b) { return b[0].map((_,i)=>b.map(r=>r[i])).map(r=>r.reverse()); }
+
+function doMove(dir) {
+  let b2, result;
+  if (dir==='left')  { result=moveLeft(board); b2=result.nb; }
+  if (dir==='right') { const f=board.map(r=>[...r].reverse()); result=moveLeft(f); b2=result.nb.map(r=>r.reverse()); }
+  if (dir==='up')    { const f=rotateCCW(board); result=moveLeft(f); b2=rotateCW(result.nb); }
+  if (dir==='down')  { const f=rotateCW(board); result=moveLeft(f); b2=rotateCCW(result.nb); }
+  if (!result.changed) return;
+
+  prevBoard = board.map(r=>[...r]);
+  prevScore = score;
+  board = b2;
+  score += result.s;
+  if (score > best) { best = score; saveBest(best); }
+
+  addTile();
+
+  if (!won && board.some(r=>r.includes(2048))) {
+    won = true;
+    setTimeout(()=>showOverlay('🏆 2048!', ''), 200);
+  } else if (isGameOver()) {
+    setTimeout(()=>showOverlay('💀 O\'yin tugadi!', `Hisob: ${score}`), 300);
+  }
+
+  render();
+}
+
+function isGameOver() {
+  for (let r=0;r<4;r++) for (let c=0;c<4;c++) {
+    if (!board[r][c]) return false;
+    if (c<3 && board[r][c]===board[r][c+1]) return false;
+    if (r<3 && board[r][c]===board[r+1][c]) return false;
+  }
+  return true;
+}
+
+function undo() {
+  if (!prevBoard) return;
+  board = prevBoard.map(r=>[...r]);
+  score = prevScore;
+  prevBoard = null;
+  hideOverlay();
+  render();
+}
+
+// ─── Render ─────────────────────────────────────────────────────────────────
+const tilesLayer = document.getElementById('tilesLayer');
+const gridBg     = document.getElementById('gridBg');
+const scoreEl    = document.getElementById('score');
+const bestEl     = document.getElementById('best');
+
+// Build background cells once
+for (let i=0;i<16;i++) {
+  const d = document.createElement('div');
+  d.className = 'cell-bg';
+  gridBg.appendChild(d);
+}
+
+let prevFlat = Array(16).fill(0);
+
+function render() {
+  const flat = board.flat();
+
+  // Score
+  scoreEl.textContent = score;
+  bestEl.textContent  = best;
+
+  // Animate score bump
+  scoreEl.classList.remove('bump');
+  void scoreEl.offsetWidth;
+  if (score !== prevScore) scoreEl.classList.add('bump');
+
+  // Tiles
+  tilesLayer.innerHTML = '';
+  flat.forEach((v, i) => {
+    const div = document.createElement('div');
+    const cls = v ? `t${v}` : 't0';
+    const isNew    = v && prevFlat[i] === 0;
+    const isMerged = v && prevFlat[i] && v > prevFlat[i];
+    div.className = `tile ${cls}${isMerged?' merged':''}`;
+    if (isNew) div.style.animation = 'tile-appear 0.15s ease';
+    div.textContent = v || '';
+    tilesLayer.appendChild(div);
+  });
+
+  prevFlat = [...flat];
+}
+
+function showOverlay(title, sub) {
+  document.getElementById('overlayTitle').textContent = title;
+  document.getElementById('overlaySub').textContent   = sub;
+  document.getElementById('overlay').classList.add('show');
+}
+
+function hideOverlay() {
+  document.getElementById('overlay').classList.remove('show');
+}
+
+// ─── Events ─────────────────────────────────────────────────────────────────
+document.getElementById('newBtn').addEventListener('click', newGame);
+document.getElementById('undoBtn').addEventListener('click', undo);
+document.getElementById('overlayBtn').addEventListener('click', newGame);
+
+document.querySelectorAll('.arrow-btn').forEach(btn => {
+  btn.addEventListener('click', () => doMove(btn.dataset.dir));
+});
+
+// Keyboard
+document.addEventListener('keydown', e => {
+  const map = {ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down'};
+  if (map[e.key]) { e.preventDefault(); doMove(map[e.key]); }
+});
+
+// Touch swipe
+let tx=0, ty=0;
+document.getElementById('gridWrap').addEventListener('touchstart', e=>{
+  tx = e.touches[0].clientX; ty = e.touches[0].clientY;
+}, {passive:true});
+
+document.getElementById('gridWrap').addEventListener('touchend', e=>{
+  const dx = e.changedTouches[0].clientX - tx;
+  const dy = e.changedTouches[0].clientY - ty;
+  if (Math.abs(dx) < 20 && Math.abs(dy) < 20) return;
+  if (Math.abs(dx) > Math.abs(dy)) doMove(dx>0?'right':'left');
+  else doMove(dy>0?'down':'up');
+});
+
+// ─── Start ───────────────────────────────────────────────────────────────────
+best = loadBest();
+bestEl.textContent = best;
+newGame();
+</script>
+</body>
+</html>
